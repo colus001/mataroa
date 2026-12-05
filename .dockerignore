@@ -1,0 +1,9 @@
+.git
+.venv
+.envrc
+.coverage
+**/__pycache__
+/static
+/postgres-data
+/docker-postgres-data
+/deploy/generated

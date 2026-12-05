@@ -1,0 +1,13 @@
+{
+  "version": "1.0",
+  "services": {
+    "web": {
+      "port": 8000,
+      "command": "/app/.venv/bin/gunicorn --bind 0.0.0.0:8000 --access-logfile - mataroa.wsgi"
+    },
+    "hook:deploy:start:before": {
+      "type": "command",
+      "command": "/app/.venv/bin/python manage.py migrate --noinput"
+    }
+  }
+}

@@ -12,6 +12,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: vars.SERVER_IP != ''
     runs-on: ubuntu-24.04
 
     steps:

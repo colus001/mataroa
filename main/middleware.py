@@ -61,9 +61,6 @@ def host_middleware(get_response):
                 + request.get_full_path()
             )
 
-        host_parts = host.split(".")
-        canonical_parts = settings.CANONICAL_HOST.split(".")
-
         if host == settings.CANONICAL_HOST:
             # this case is for mataroa.blog landing and dashboard pages
             # * don't set request.subdomain
@@ -73,16 +70,10 @@ def host_middleware(get_response):
                 request.theme_zialucia = request.user.theme_zialucia
                 request.theme_sansserif = request.user.theme_sansserif
             return get_response(request)
-        elif (
-            len(host_parts) == 3
-            and host_parts[1] == canonical_parts[0]  # should be "mataroa"
-            and host_parts[2] == canonical_parts[1]  # should be "blog"
-        ):
-            # this case is for <subdomain>.mataroa.blog:
-            # * set subdomain to given subdomain
-            # * the lists indexes are different because CANONICAL_HOST has no subdomain
-            # * also validation will happen inside views
-            request.subdomain = host_parts[0]
+
+        subdomain, _, parent_host = host.partition(".")
+        if subdomain and parent_host == settings.CANONICAL_HOST:
+            request.subdomain = subdomain
 
             # check if subdomain is disallowed
             if request.subdomain in denylist.DISALLOWED_USERNAMES:

@@ -5,6 +5,7 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -50,3 +51,96 @@ jobs:
           DEBUG: '1'
           SECRET_KEY: 'thisisthesecretkey'
           DATABASE_URL: 'postgres://postgres:postgres@localhost:5432/postgres'
+
+  deploy-disco:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DISCO_PROJECT != ''
+    runs-on: ubuntu-24.04
+    environment: disco
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    concurrency:
+      group: disco-production
+      cancel-in-progress: false
+    env:
+      DISCO_PROJECT: ${{ vars.DISCO_PROJECT }}
+      R2_BUCKET: ${{ vars.R2_BUCKET }}
+      R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+      STATIC_ORIGIN: ${{ vars.STATIC_ORIGIN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Prepare deployment and collect static files
+        run: |
+          : "${R2_BUCKET:?Set the R2_BUCKET repository variable}"
+          : "${R2_ENDPOINT:?Set the R2_ENDPOINT repository variable}"
+          : "${STATIC_ORIGIN:?Set the STATIC_ORIGIN repository variable}"
+          release="${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          static_url="${STATIC_ORIGIN%/}/releases/${release}/"
+          deployment_dir="${RUNNER_TEMP}/mataroa-deployment"
+          collected_dir="${RUNNER_TEMP}/mataroa-static"
+          mkdir -p "$deployment_dir/deploy/disco-static" "$collected_dir"
+          git archive "$GITHUB_SHA" | tar -x -C "$deployment_dir"
+          docker build --tag mataroa-disco "$deployment_dir"
+          docker run --rm --user "$(id -u):$(id -g)" \
+            --env "STATIC_URL=$static_url" --env STATIC_ROOT=/collected \
+            --volume "$collected_dir:/collected" mataroa-disco \
+            /app/.venv/bin/python manage.py collectstatic --noinput
+          cp "$collected_dir/staticfiles.json" "$deployment_dir/deploy/disco-static/"
+          jq --arg url "$static_url" '
+            .services.web.command |=
+              ("env STATIC_ROOT=/app/deploy/disco-static STATIC_URL=" + ($url | @sh) + " " + .)
+          ' disco.json > "$deployment_dir/disco.json"
+          printf 'RELEASE=%s\n' "$release" >> "$GITHUB_ENV"
+
+      - name: Upload static files to R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          : "${AWS_ACCESS_KEY_ID:?Set the R2_ACCESS_KEY_ID secret}"
+          : "${AWS_SECRET_ACCESS_KEY:?Set the R2_SECRET_ACCESS_KEY secret}"
+          aws s3 cp --recursive --only-show-errors --exclude staticfiles.json \
+            --cache-control 'public, max-age=31536000, immutable' \
+            --endpoint-url "$R2_ENDPOINT" "${RUNNER_TEMP}/mataroa-static/" \
+            "s3://${R2_BUCKET}/releases/${RELEASE}/"
+          admin_css=$(jq -er '.paths["admin/css/base.css"]' \
+            "${RUNNER_TEMP}/mataroa-static/staticfiles.json")
+          curl --fail --silent --show-error --retry 3 --output /dev/null \
+            "${STATIC_ORIGIN%/}/releases/${RELEASE}/${admin_css}"
+
+      - name: Install Disco CLI
+        run: |
+          curl -fsSL https://cli-assets.letsdisco.dev/channels/stable/disco-linux-x64.tar.gz |
+            tar -xz -C "$RUNNER_TEMP"
+          printf '%s\n' "$RUNNER_TEMP/disco/bin" >> "$GITHUB_PATH"
+
+      - name: Deploy to Disco
+        timeout-minutes: 20
+        env:
+          DISCO_CONFIG: ${{ secrets.DISCO_CONFIG }}
+          DISCO_CONFIG_PATH: ${{ runner.temp }}/disco-config/config.json
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            printf '%s\n' "A newer commit is on main; skipping this deployment."
+            exit 0
+          fi
+          : "${DISCO_CONFIG:?Set the DISCO_CONFIG secret}"
+          umask 077
+          mkdir -p "$(dirname "$DISCO_CONFIG_PATH")"
+          printf '%s\n' "$DISCO_CONFIG" > "$DISCO_CONFIG_PATH"
+          trap 'rm -f "$DISCO_CONFIG_PATH"' EXIT
+          deployment=$(disco deploy --project "$DISCO_PROJECT" \
+            --dir "${RUNNER_TEMP}/mataroa-deployment" --json | jq -er '.deployment.number')
+          disco deploy:output --project "$DISCO_PROJECT" --deployment "$deployment"
+          disco deploy:list --project "$DISCO_PROJECT" --json |
+            jq -e --argjson number "$deployment" \
+              'any(.deployments[]; .number == $number and .status == "COMPLETE")'

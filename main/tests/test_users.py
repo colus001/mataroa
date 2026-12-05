@@ -17,6 +17,25 @@ class IndexTestCase(TestCase):
         response = self.client.get(reverse("index"))
         self.assertEqual(response.status_code, 200)
 
+    @override_settings(CANONICAL_HOST="manage-blog.example.com")
+    def test_blog_under_nested_canonical_host(self):
+        user = models.User.objects.create(
+            username="alice", custom_domain="blog.example.com"
+        )
+        author_host = "alice.manage-blog.example.com"
+        response = self.client.get(reverse("index"), HTTP_HOST=author_host)
+        self.assertRedirects(
+            response,
+            f"{scheme.get_protocol()}//{user.custom_domain}/",
+            fetch_redirect_response=False,
+        )
+        response = self.client.get(reverse("index"), HTTP_HOST=user.custom_domain)
+        self.assertTemplateUsed(response, "main/blog_index.html")
+
+        self.client.force_login(user)
+        response = self.client.get(reverse("index"), HTTP_HOST=author_host)
+        self.assertTemplateUsed(response, "main/blog_index.html")
+
 
 @override_settings(SIGNUPS_ENABLED=False)
 class UserCreateDisabledTestCase(TestCase):

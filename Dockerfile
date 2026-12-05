@@ -10,6 +10,6 @@ RUN sh /uv-installer.sh
 ENV PATH="/root/.local/bin/:$PATH"
 
 COPY pyproject.toml uv.lock* ./
-RUN uv sync --frozen --no-cache
+RUN uv sync --frozen --no-cache --group disco
 
 COPY . .

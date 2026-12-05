@@ -1,0 +1,13 @@
+{
+  "version": "1.0",
+  "services": {
+    "web": {
+      "port": 8000,
+      "command": "sh -ec '/app/.venv/bin/python manage.py collectstatic --noinput && exec /app/.venv/bin/gunicorn --bind 0.0.0.0:8000 --access-logfile - mataroa.wsgi'"
+    },
+    "hook:deploy:start:before": {
+      "type": "command",
+      "command": "sh -ec '/app/.venv/bin/python manage.py publishstatic && /app/.venv/bin/python manage.py migrate --noinput'"
+    }
+  }
+}

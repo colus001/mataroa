@@ -17,6 +17,68 @@ class IndexTestCase(TestCase):
         response = self.client.get(reverse("index"))
         self.assertEqual(response.status_code, 200)
 
+    @override_settings(CANONICAL_HOST="manage-blog.example.com")
+    def test_blog_under_nested_canonical_host(self):
+        user = models.User.objects.create(
+            username="alice", custom_domain="blog.example.com"
+        )
+        author_host = "alice.manage-blog.example.com"
+        response = self.client.get(reverse("index"), HTTP_HOST=author_host)
+        self.assertRedirects(
+            response,
+            f"{scheme.get_protocol()}//{user.custom_domain}/",
+            fetch_redirect_response=False,
+        )
+        response = self.client.get(reverse("index"), HTTP_HOST=user.custom_domain)
+        self.assertTemplateUsed(response, "main/blog_index.html")
+
+        self.client.force_login(user)
+        response = self.client.get(reverse("index"), HTTP_HOST=author_host)
+        self.assertTemplateUsed(response, "main/blog_index.html")
+
+
+@override_settings(
+    CANONICAL_HOST="mataroa.example.com",
+    MANAGE_BLOG_ON_CANONICAL_HOST=True,
+)
+class CanonicalBlogManagementTestCase(TestCase):
+    def setUp(self):
+        self.owner = models.User.objects.create(
+            username="alice", custom_domain="blog.example.com"
+        )
+        self.client.defaults["HTTP_HOST"] = settings.CANONICAL_HOST
+        self.client.force_login(self.owner)
+
+    def test_manage_a_draft_on_the_management_host(self):
+        self.assertEqual(self.client.get(reverse("post_create")).status_code, 200)
+        response = self.client.post(
+            reverse("post_create"),
+            {"title": "Private draft", "body": "Text", "published_at": ""},
+        )
+        post = models.Post.objects.get(owner=self.owner)
+        self.assertTrue(post.is_draft)
+        self.assertRedirects(response, post.url_path)
+        self.assertContains(self.client.get(reverse("blog_index")), "Private draft")
+        edit = reverse("post_update", args=[post.slug])
+        self.assertEqual(self.client.get(edit).status_code, 200)
+        self.client.logout()
+        self.assertNotContains(
+            self.client.get(reverse("index"), HTTP_HOST=self.owner.custom_domain),
+            "Private draft",
+        )
+
+        self.client.force_login(models.User.objects.create(username="bob"))
+        self.assertEqual(self.client.get(edit).status_code, 404)
+
+    def test_manage_a_page_on_the_management_host(self):
+        response = self.client.post(
+            reverse("page_create"), {"title": "About", "slug": "about", "body": "Text"}
+        )
+        self.assertRedirects(response, reverse("page_detail", args=["about"]))
+        self.assertContains(
+            self.client.get(reverse("page_update", args=["about"])), "Text"
+        )
+
 
 @override_settings(SIGNUPS_ENABLED=False)
 class UserCreateDisabledTestCase(TestCase):
@@ -245,6 +307,21 @@ class UserUpdateTestCase(TestCase):
         updated_user = models.User.objects.get(id=self.user.id)
         self.assertEqual(updated_user.username, data["username"])
         self.assertEqual(updated_user.email, data["email"])
+
+    @override_settings(CUSTOM_DOMAIN_IP=None)
+    def test_settings_save_preserves_hidden_custom_domain(self):
+        self.user.custom_domain = "blog.example.com"
+        self.user.save(update_fields=["custom_domain"])
+
+        response = self.client.post(
+            reverse("user_update"),
+            {"username": self.user.username, "blog_title": "Updated title"},
+        )
+
+        self.assertRedirects(response, reverse("dashboard"))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.blog_title, "Updated title")
+        self.assertEqual(self.user.custom_domain, "blog.example.com")
 
 
 class UserUpdateRedirectTestCase(TestCase):

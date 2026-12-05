@@ -43,6 +43,7 @@ ADMINS = [os.getenv("ADMIN_EMAIL")] if os.getenv("ADMIN_EMAIL") else []
 CANONICAL_HOST = os.getenv("DOMAIN", "mataroa.blog")
 if LOCALDEV:
     CANONICAL_HOST = "mataroalocal.blog:8000"
+MANAGE_BLOG_ON_CANONICAL_HOST = os.getenv("MANAGE_BLOG_ON_CANONICAL_HOST") == "1"
 
 CUSTOM_DOMAIN_IP = os.getenv("CUSTOM_DOMAIN_IP")
 
@@ -70,6 +71,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "main.middleware.host_middleware",
+    "main.middleware.CanonicalAuthorMiddleware",
 ]
 
 ROOT_URLCONF = "mataroa.urls"
@@ -160,8 +162,12 @@ USE_TZ = False
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/3.0/howto/static-files/
 
-STATIC_URL = "/static/"
+STATIC_URL = os.getenv("STATIC_URL", "/static/")
 STATIC_ROOT = BASE_DIR / "static"
+
+R2_STATIC_ORIGIN = os.getenv("R2_STATIC_ORIGIN")
+if R2_STATIC_ORIGIN and (deployment := os.getenv("DISCO_DEPLOYMENT_NUMBER")):
+    STATIC_URL = f"{R2_STATIC_ORIGIN.rstrip('/')}/releases/{deployment}/"
 STORAGES = {
     "default": {
         "BACKEND": "django.core.files.storage.FileSystemStorage",
@@ -200,6 +206,9 @@ EMAIL_SUBJECT_PREFIX = "[Mataroa Notification] "
 
 
 # Security middleware
+
+if os.getenv("TRUST_PROXY_HTTPS") == "1":
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 if not DEBUG and not LOCALDEV:
     SECURE_CONTENT_TYPE_NOSNIFF = True

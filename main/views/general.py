@@ -7,6 +7,7 @@ import uuid
 from collections import defaultdict
 from datetime import timedelta
 from email.utils import parseaddr
+from urllib.parse import urlsplit
 
 import stripe
 from django.conf import settings
@@ -57,6 +58,8 @@ TRANSPARENCY_STATS_CACHE_TIMEOUT = 15 * 60
 
 @login_required
 def blog_index(request):
+    if getattr(request, "canonical_blog_management", False):
+        return index(request)
     return redirect(
         f"//{request.user.username}.{settings.CANONICAL_HOST}{reverse('index')}"
     )
@@ -248,6 +251,8 @@ class UserUpdate(LoginRequiredMixin, SuccessMessageMixin, UpdateView):
 
     def get_form(self, form_class=None):
         form = super().get_form(form_class)
+        if not settings.CUSTOM_DOMAIN_IP:
+            del form.fields["custom_domain"]
         if not self.request.user.has_redirect_features:
             del form.fields["redirect_domain"]
         return form
@@ -383,24 +388,29 @@ class PostDetail(DetailView):
                 # then redirect to index
                 return redirect("index")
 
-        # check post_altpath_on and redirect to chosen
-        if request.blog_user.post_altpath_on:
-            if request.path.startswith("/blog/"):
-                return redirect(
-                    f"//{request.subdomain}.{settings.CANONICAL_HOST}/p/{kwargs['slug']}/",
-                    permanent=True,
-                )
-        else:
-            if request.path.startswith("/p/"):
-                return redirect(
-                    f"//{request.subdomain}.{settings.CANONICAL_HOST}/blog/{kwargs['slug']}/",
-                    permanent=True,
-                )
+        preferred_view = (
+            "post_detail_p" if request.blog_user.post_altpath_on else "post_detail"
+        )
+        if request.resolver_match.url_name != preferred_view:
+            path = reverse(preferred_view, kwargs={"slug": kwargs["slug"]})
+            if not settings.MANAGE_BLOG_ON_CANONICAL_HOST:
+                path = f"//{request.subdomain}.{settings.CANONICAL_HOST}{path}"
+            return redirect(path, permanent=True)
 
         return super().dispatch(request, *args, **kwargs)
 
 
-class PostCreate(LoginRequiredMixin, SuccessMessageMixin, CreateView):
+class CanonicalAuthorSuccessMixin:
+    def get_success_url(self):
+        url = super().get_success_url()
+        if getattr(self.request, "canonical_blog_management", False):
+            return urlsplit(url).path
+        return url
+
+
+class PostCreate(
+    LoginRequiredMixin, SuccessMessageMixin, CanonicalAuthorSuccessMixin, CreateView
+):
     model = models.Post
     fields = ["title", "published_at", "body"]
     success_message = "'%(title)s' was created"
@@ -416,13 +426,19 @@ class PostCreate(LoginRequiredMixin, SuccessMessageMixin, CreateView):
         return HttpResponseRedirect(self.get_success_url())
 
     def dispatch(self, request, *args, **kwargs):
-        if hasattr(request, "subdomain") and request.method == "GET":
+        if (
+            hasattr(request, "subdomain")
+            and request.method == "GET"
+            and not getattr(request, "canonical_blog_management", False)
+        ):
             return redirect("//" + settings.CANONICAL_HOST + reverse("post_create"))
         else:
             return super().dispatch(request, *args, **kwargs)
 
 
-class PostUpdate(LoginRequiredMixin, SuccessMessageMixin, UpdateView):
+class PostUpdate(
+    LoginRequiredMixin, SuccessMessageMixin, CanonicalAuthorSuccessMixin, UpdateView
+):
     model = models.Post
     fields = ["title", "slug", "published_at", "body"]
     success_message = "post updated"
@@ -645,14 +661,13 @@ class CommentCreate(SuccessMessageMixin, CreateView):
 
         # inform blog_user
         comment_url = scheme.get_protocol() + self.object.get_absolute_url()
-        approve_url = (
-            f"{scheme.get_protocol()}//{self.object.post.owner.username}.{settings.CANONICAL_HOST}"
-            + reverse("comment_approve", args=(self.object.post.slug, self.object.id))
-        )
-        delete_url = (
-            f"{scheme.get_protocol()}//{self.object.post.owner.username}.{settings.CANONICAL_HOST}"
-            + reverse("comment_delete", args=(self.object.post.slug, self.object.id))
-        )
+        moderation_host = settings.CANONICAL_HOST
+        if not settings.MANAGE_BLOG_ON_CANONICAL_HOST:
+            moderation_host = f"{self.object.post.owner.username}.{moderation_host}"
+        moderation_url = f"{scheme.get_protocol()}//{moderation_host}"
+        comment_args = (self.object.post.slug, self.object.id)
+        approve_url = moderation_url + reverse("comment_approve", args=comment_args)
+        delete_url = moderation_url + reverse("comment_delete", args=comment_args)
         body = f"Someone commented on your post: {self.object.post.title}\n"
         body += "\nThis comment is pending review, currenly visible only to you.\n"
         body += "\nComment follows:\n"
@@ -931,7 +946,9 @@ class PageList(LoginRequiredMixin, ListView):
         return models.Page.objects.filter(owner=self.request.user)
 
 
-class PageCreate(LoginRequiredMixin, SuccessMessageMixin, CreateView):
+class PageCreate(
+    LoginRequiredMixin, SuccessMessageMixin, CanonicalAuthorSuccessMixin, CreateView
+):
     model = models.Page
     fields = ["title", "slug", "is_hidden", "body"]
     success_message = "'%(title)s' was created"
@@ -993,7 +1010,9 @@ class PageDetail(DetailView):
         return super().dispatch(request, *args, **kwargs)
 
 
-class PageUpdate(LoginRequiredMixin, SuccessMessageMixin, UpdateView):
+class PageUpdate(
+    LoginRequiredMixin, SuccessMessageMixin, CanonicalAuthorSuccessMixin, UpdateView
+):
     model = models.Page
     fields = ["title", "slug", "is_hidden", "body"]
     success_message = "page updated"

@@ -44,11 +44,13 @@
             {% if request.subdomain %}
             <a href="{% url 'index' %}">View blog</a>
             {% else %}
-            <a href="//{{ request.user.username }}.{{ request.get_host }}">View blog</a>
+            <a href="{% url 'blog_index' %}">View blog</a>
             {% endif %}
             | <a href="{% url 'dashboard' %}">Dashboard</a>
             | <a href="{% url 'post_create' %}">New post</a>
-            {% if blog_user.custom_domain %}
+            {% if request.canonical_blog_management and blog_user.custom_domain %}
+            | <a href="{{ blog_user.blog_url }}">Public blog</a>
+            {% elif blog_user.custom_domain %}
             | <a href="//{{ blog_user.custom_domain }}{{ request.path }}">See in {{ blog_user.custom_domain }}</a>
             {% endif %}
         </nav>

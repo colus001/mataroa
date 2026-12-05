@@ -23,6 +23,7 @@ Naked blogging platform.
     - [Dependency Policy](#dependency-policy)
 - [Operations](#operations)
     - [Deployment](#deployment)
+    - [Disco with Cloudflare R2](deploy/disco.md)
     - [Billing](#billing)
     - [Recurring Tasks](#recurring-tasks)
     - [Post by email](#post-by-email)

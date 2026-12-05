@@ -37,6 +37,49 @@ class IndexTestCase(TestCase):
         self.assertTemplateUsed(response, "main/blog_index.html")
 
 
+@override_settings(
+    CANONICAL_HOST="mataroa.example.com",
+    MANAGE_BLOG_ON_CANONICAL_HOST=True,
+)
+class CanonicalBlogManagementTestCase(TestCase):
+    def setUp(self):
+        self.owner = models.User.objects.create(
+            username="alice", custom_domain="blog.example.com"
+        )
+        self.client.defaults["HTTP_HOST"] = settings.CANONICAL_HOST
+        self.client.force_login(self.owner)
+
+    def test_manage_a_draft_on_the_management_host(self):
+        self.assertEqual(self.client.get(reverse("post_create")).status_code, 200)
+        response = self.client.post(
+            reverse("post_create"),
+            {"title": "Private draft", "body": "Text", "published_at": ""},
+        )
+        post = models.Post.objects.get(owner=self.owner)
+        self.assertTrue(post.is_draft)
+        self.assertRedirects(response, post.url_path)
+        self.assertContains(self.client.get(reverse("blog_index")), "Private draft")
+        edit = reverse("post_update", args=[post.slug])
+        self.assertEqual(self.client.get(edit).status_code, 200)
+        self.client.logout()
+        self.assertNotContains(
+            self.client.get(reverse("index"), HTTP_HOST=self.owner.custom_domain),
+            "Private draft",
+        )
+
+        self.client.force_login(models.User.objects.create(username="bob"))
+        self.assertEqual(self.client.get(edit).status_code, 404)
+
+    def test_manage_a_page_on_the_management_host(self):
+        response = self.client.post(
+            reverse("page_create"), {"title": "About", "slug": "about", "body": "Text"}
+        )
+        self.assertRedirects(response, reverse("page_detail", args=["about"]))
+        self.assertContains(
+            self.client.get(reverse("page_update", args=["about"])), "Text"
+        )
+
+
 @override_settings(SIGNUPS_ENABLED=False)
 class UserCreateDisabledTestCase(TestCase):
     def test_first_step(self):

@@ -43,6 +43,7 @@ ADMINS = [os.getenv("ADMIN_EMAIL")] if os.getenv("ADMIN_EMAIL") else []
 CANONICAL_HOST = os.getenv("DOMAIN", "mataroa.blog")
 if LOCALDEV:
     CANONICAL_HOST = "mataroalocal.blog:8000"
+MANAGE_BLOG_ON_CANONICAL_HOST = os.getenv("MANAGE_BLOG_ON_CANONICAL_HOST") == "1"
 
 CUSTOM_DOMAIN_IP = os.getenv("CUSTOM_DOMAIN_IP")
 
@@ -70,6 +71,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "main.middleware.host_middleware",
+    "main.middleware.CanonicalAuthorMiddleware",
 ]
 
 ROOT_URLCONF = "mataroa.urls"

@@ -7,28 +7,23 @@ and runs the deployment when the configured branch changes.
 
 ```sh
 disco projects:add --name mataroa-seokjun --github colus001/mataroa --branch main
-disco postgres:create --project mataroa-seokjun --env-var DATABASE_URL
 disco env:set --project mataroa-seokjun \
-  DOMAIN=manage-blog.seokjun.kim SIGNUPS_ENABLED=0 TRUST_PROXY_HTTPS=1 \
+  DOMAIN=mataroa.seokjun.kim SIGNUPS_ENABLED=0 TRUST_PROXY_HTTPS=1 \
+  MANAGE_BLOG_ON_CANONICAL_HOST=1 \
   "SECRET_KEY=$(openssl rand -hex 48)"
 ```
 
-Use a dedicated database and keep the generated `SECRET_KEY` stable across
-deployments. `TRUST_PROXY_HTTPS=1` relies on Disco's reverse proxy setting
-`X-Forwarded-Proto`; keep Gunicorn accessible only through that proxy.
-
-If the PostgreSQL add-on is unavailable, create a separate internal-only Disco
-project named `mataroa-seokjun-db` from [`disco-postgres`](disco-postgres).
-Set `POSTGRES_USER=mataroa`, `POSTGRES_DB=mataroa`, and `POSTGRES_PASSWORD`
-before deploying that directory. Set the app project's `DATABASE_URL` to
-`postgres://mataroa:<password>@mataroa-seokjun-db-db:5432/mataroa`. Back up the
-database separately; keep the database project and its volume when redeploying
-the app.
+Use a separate database and login on the existing PostgreSQL instance. Set
+`DATABASE_URL` in Disco and back up that database separately. Keep the
+`SECRET_KEY` stable across deployments. `TRUST_PROXY_HTTPS=1` relies on Disco's
+reverse proxy setting `X-Forwarded-Proto`; keep Gunicorn accessible only through
+that proxy.
 
 For staging, use the temporary hostname returned by `projects:add` as `DOMAIN`.
-Register the corresponding `USERNAME.DOMAIN` explicitly when testing the author
-view. For production, register `manage-blog.seokjun.kim` and
-`USERNAME.manage-blog.seokjun.kim` in DNS and on the Disco project.
+For production, register `mataroa.seokjun.kim` in DNS and on the Disco project
+before switching `DOMAIN`. With `MANAGE_BLOG_ON_CANONICAL_HOST=1`, writers create
+and edit posts and pages on the management hostname; each public blog uses its
+account's custom domain.
 
 ## R2
 

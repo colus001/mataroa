@@ -161,7 +161,11 @@ USE_TZ = False
 # https://docs.djangoproject.com/en/3.0/howto/static-files/
 
 STATIC_URL = os.getenv("STATIC_URL", "/static/")
-STATIC_ROOT = Path(os.getenv("STATIC_ROOT", BASE_DIR / "static"))
+STATIC_ROOT = BASE_DIR / "static"
+
+R2_STATIC_ORIGIN = os.getenv("R2_STATIC_ORIGIN")
+if R2_STATIC_ORIGIN and (deployment := os.getenv("DISCO_DEPLOYMENT_NUMBER")):
+    STATIC_URL = f"{R2_STATIC_ORIGIN.rstrip('/')}/releases/{deployment}/"
 STORAGES = {
     "default": {
         "BACKEND": "django.core.files.storage.FileSystemStorage",

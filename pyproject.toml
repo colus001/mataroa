@@ -20,6 +20,9 @@ dev = [
     "djade>=1.6",
     "ruff>=0.14",
 ]
+disco = [
+    "boto3>=1.40",
+]
 
 [tool.ruff.lint]
 select = [

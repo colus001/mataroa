@@ -62,6 +62,6 @@ disco run --project mataroa-seokjun "/app/.venv/bin/python manage.py createsuper
 
 Use the Mataroa dashboard to set the owner's custom domain. Test the post list,
 an individual post, RSS, login, publishing, and the Django admin's R2 assets
-on staging. Once ready, point `life.seokjun.kim` to the Disco server, add it to
+on staging. Once ready, point `vietnam.seokjun.kim` to the Disco server, add it to
 the project, and set it as the owner's final custom domain. The original
 site's posts and images are not imported by this setup.

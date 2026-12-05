@@ -1,8 +1,7 @@
 import mimetypes
 import os
-from urllib.error import URLError
+import subprocess
 from urllib.parse import urlsplit
-from urllib.request import urlopen
 
 from django.conf import settings
 from django.contrib.staticfiles.storage import staticfiles_storage
@@ -56,13 +55,23 @@ class Command(BaseCommand):
 
         asset_url = staticfiles_storage.url("admin/css/base.css")
         try:
-            with urlopen(asset_url, timeout=15) as response:
-                if response.status != 200:
-                    raise CommandError(
-                        f"Static asset check returned HTTP {response.status}"
-                    )
-        except URLError as exc:
-            raise CommandError(
-                f"Static asset is unavailable: {asset_url}: {exc}"
-            ) from exc
+            subprocess.run(
+                [
+                    "curl",
+                    "--fail",
+                    "--silent",
+                    "--show-error",
+                    "--retry",
+                    "2",
+                    "--max-time",
+                    "15",
+                    "--output",
+                    "/dev/null",
+                    "--",
+                    asset_url,
+                ],
+                check=True,
+            )
+        except subprocess.CalledProcessError as exc:
+            raise CommandError(f"Static asset is unavailable: {asset_url}") from exc
         self.stdout.write(f"Published static files to {settings.STATIC_URL}")

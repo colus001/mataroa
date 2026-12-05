@@ -251,6 +251,8 @@ class UserUpdate(LoginRequiredMixin, SuccessMessageMixin, UpdateView):
 
     def get_form(self, form_class=None):
         form = super().get_form(form_class)
+        if not settings.CUSTOM_DOMAIN_IP:
+            del form.fields["custom_domain"]
         if not self.request.user.has_redirect_features:
             del form.fields["redirect_domain"]
         return form

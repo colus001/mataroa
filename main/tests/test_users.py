@@ -308,6 +308,21 @@ class UserUpdateTestCase(TestCase):
         self.assertEqual(updated_user.username, data["username"])
         self.assertEqual(updated_user.email, data["email"])
 
+    @override_settings(CUSTOM_DOMAIN_IP=None)
+    def test_settings_save_preserves_hidden_custom_domain(self):
+        self.user.custom_domain = "blog.example.com"
+        self.user.save(update_fields=["custom_domain"])
+
+        response = self.client.post(
+            reverse("user_update"),
+            {"username": self.user.username, "blog_title": "Updated title"},
+        )
+
+        self.assertRedirects(response, reverse("dashboard"))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.blog_title, "Updated title")
+        self.assertEqual(self.user.custom_domain, "blog.example.com")
+
 
 class UserUpdateRedirectTestCase(TestCase):
     def setUp(self):

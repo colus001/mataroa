@@ -32,15 +32,15 @@ view. For production, register `manage-blog.seokjun.kim` and
 
 ## R2
 
-Connect `static-life.seokjun.kim` as the public custom domain of
-`mataroa-blog-seokjun-static`. Issue an R2 Object Read & Write key scoped to that
+Connect `static.seokjun.kim` as the public custom domain of
+`mataroa-seokjun-static`. Issue an R2 Object Read & Write key scoped to that
 bucket. Set the following **Disco project environment variables**:
 
 | Variable | Value |
 | --- | --- |
-| `R2_BUCKET` | `mataroa-blog-seokjun-static` |
+| `R2_BUCKET` | `mataroa-seokjun-static` |
 | `R2_ENDPOINT` | The bucket's S3 API endpoint, e.g. `https://<account-id>.r2.cloudflarestorage.com` |
-| `R2_STATIC_ORIGIN` | `https://static-life.seokjun.kim` |
+| `R2_STATIC_ORIGIN` | `https://static.seokjun.kim` |
 | `R2_ACCESS_KEY_ID` | R2 S3 access key ID |
 | `R2_SECRET_ACCESS_KEY` | R2 S3 secret access key |
 
